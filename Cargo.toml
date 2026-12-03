@@ -1,6 +1,6 @@
 [package]
 name = "agentbench"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 authors = ["synth <synth>"]
 description = "Open-source benchmark runner for AI coding agents"
