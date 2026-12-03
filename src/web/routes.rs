@@ -35,13 +35,19 @@ pub async fn index() -> Html<&'static str> {
         <div id="runs-container">Loading...</div>
     </div>
     <script>
+        function esc(v) {
+            return String(v == null ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
         async function loadRuns() {
             const resp = await fetch('/api/runs');
             const data = await resp.json();
             const container = document.getElementById('runs-container');
             
             if (data.error) {
-                container.innerHTML = '<p class="fail">Error: ' + data.error + '</p>';
+                container.innerHTML = '<p class="fail">Error: ' + esc(data.error) + '</p>';
                 return;
             }
             
@@ -52,10 +58,10 @@ pub async fn index() -> Html<&'static str> {
             for (const run of data.runs) {
                 const scoreClass = run.score && run.score > 0.5 ? 'pass' : 'fail';
                 html += '<tr>';
-                html += '<td>' + run.id.substring(0, 8) + '</td>';
-                html += '<td>' + run.harness + '</td>';
-                html += '<td>' + run.benchmark + '</td>';
-                html += '<td>' + run.status + '</td>';
+                html += '<td>' + esc(String(run.id).substring(0, 8)) + '</td>';
+                html += '<td>' + esc(run.harness) + '</td>';
+                html += '<td>' + esc(run.benchmark) + '</td>';
+                html += '<td>' + esc(run.status) + '</td>';
                 html += '<td class="' + scoreClass + '">' + (run.score ? (run.score * 100).toFixed(1) + '%' : '—') + '</td>';
                 html += '</tr>';
             }

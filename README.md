@@ -60,7 +60,7 @@ cargo build --release
 # Start TUI dashboard
 ./target/release/agentbench tui
 
-# Start web dashboard
+# Start web dashboard (localhost only; add --host 0.0.0.0 to share it on your network)
 ./target/release/agentbench web --port 8910
 
 # Generate a report from a previous run

@@ -44,7 +44,9 @@ impl TerminalBenchSuite {
         let mut cmd = Command::new(parts[0]);
         cmd.args(&parts[1..])
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stderr(Stdio::piped())
+            // A timed-out command must not keep running after we stop waiting.
+            .kill_on_drop(true);
 
         // Set working directory if specified
         if let Some(cwd) = task.metadata.get("working_dir") {

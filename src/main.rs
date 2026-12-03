@@ -194,9 +194,9 @@ async fn main() -> anyhow::Result<()> {
         Commands::Tui => {
             tui::run_tui().await?;
         }
-        Commands::Web { port } => {
+        Commands::Web { port, host } => {
             let db = Arc::new(Database::new("agentbench.db")?);
-            web::serve(db, port).await?;
+            web::serve(db, &host, port).await?;
         }
         Commands::Report {
             run_id,

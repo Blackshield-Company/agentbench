@@ -70,14 +70,28 @@ impl HarnessAdapter for ClaudeCodeHarness {
         let start = std::time::Instant::now();
 
         // Build the prompt file
-        let prompt_path = format!("{}/prompt.txt", workspace);
+        // One prompt file per task, so concurrent workers don't overwrite
+        // each other's prompt.
+        let safe_id: String = task
+            .id
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let prompt_path = format!("{}/prompt-{}.txt", workspace, safe_id);
         tokio::fs::write(&prompt_path, &task.prompt).await?;
 
         // Run Claude Code with the prompt
         let mut cmd = Command::new("claude");
         cmd.args(["code", "--prompt", &prompt_path, "--workspace", workspace])
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
 
         if let Some(model) = &config.model {
             cmd.arg("--model").arg(model);

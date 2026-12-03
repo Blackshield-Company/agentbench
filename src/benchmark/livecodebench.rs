@@ -73,7 +73,8 @@ impl LiveCodeBenchSuite {
         cmd.args(&run_cmd[1..])
             .current_dir(temp_path)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
 
         let compile_result = timeout(Duration::from_secs(timeout_secs), cmd.output()).await;
 
@@ -112,7 +113,8 @@ impl LiveCodeBenchSuite {
                 .arg("-v")
                 .current_dir(temp_path)
                 .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
 
             let test_result = timeout(Duration::from_secs(timeout_secs), test_cmd.output()).await;
 

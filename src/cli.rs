@@ -35,6 +35,9 @@ pub enum Commands {
     Web {
         #[arg(short, long, default_value = "8910")]
         port: u16,
+        /// Address to bind. Defaults to localhost only; use 0.0.0.0 to expose it on your network.
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
     },
     /// List available harnesses and benchmarks
     List,
