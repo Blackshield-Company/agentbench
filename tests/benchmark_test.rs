@@ -46,3 +46,81 @@ fn test_benchmark_registry() {
     assert!(retrieved.is_some());
     assert_eq!(retrieved.unwrap().name(), "swe_bench");
 }
+
+mod swe_bench_grading {
+    use agentbench::benchmark::swe_bench::SWEBenchSuite;
+    use agentbench::benchmark::{BenchmarkSuite, BenchmarkTask, UNGRADED_PREFIX};
+    use agentbench::harness::TaskResponse;
+    use agentbench::metrics::RunMetrics;
+    use std::collections::HashMap;
+
+    fn task() -> BenchmarkTask {
+        BenchmarkTask {
+            id: "t1".into(),
+            task_type: "swe_bench".into(),
+            repo: None,
+            base_commit: None,
+            problem_statement: String::new(),
+            hints: vec![],
+            test_patch: None,
+            expected_files: vec![],
+            metadata: HashMap::new(),
+        }
+    }
+
+    fn response(patch: Option<&str>) -> TaskResponse {
+        TaskResponse {
+            task_id: "t1".into(),
+            output: String::new(),
+            patch: patch.map(|p| p.to_string()),
+            tool_calls: vec![],
+            metadata: HashMap::new(),
+            latency_ms: 1,
+            tokens_input: 0,
+            tokens_output: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn diff_looking_patch_is_never_a_pass() {
+        let suite = SWEBenchSuite::new();
+        let r = suite
+            .validate(
+                &task(),
+                &response(Some("diff --git a/x b/x\n--- a/x\n+++ b/x\n")),
+            )
+            .await
+            .unwrap();
+        assert!(!r.passed);
+        assert_eq!(r.score, 0.0);
+        assert!(r.is_ungraded());
+        assert!(r.error.unwrap().starts_with(UNGRADED_PREFIX));
+    }
+
+    #[tokio::test]
+    async fn missing_patch_is_a_graded_failure() {
+        let suite = SWEBenchSuite::new();
+        let r = suite.validate(&task(), &response(None)).await.unwrap();
+        assert!(!r.passed);
+        assert!(!r.is_ungraded());
+    }
+
+    #[tokio::test]
+    async fn ungraded_results_are_left_out_of_the_pass_rate() {
+        let suite = SWEBenchSuite::new();
+        let ungraded = suite
+            .validate(&task(), &response(Some("--- a/x\n+++ b/x\n")))
+            .await
+            .unwrap();
+        let failed = suite.validate(&task(), &response(None)).await.unwrap();
+        let results = vec![ungraded.clone(), failed];
+        let m = RunMetrics::from_results(&results);
+        assert_eq!(m.total_tasks, 2);
+        assert_eq!(m.ungraded_tasks, 1);
+        assert_eq!(m.passed_tasks, 0);
+        assert_eq!(m.failed_tasks, 1);
+        assert_eq!(m.pass_rate, 0.0);
+        // all ungraded: no rate at all, rather than a made-up one
+        assert_eq!(suite.aggregate_score(&[ungraded]), 0.0);
+    }
+}

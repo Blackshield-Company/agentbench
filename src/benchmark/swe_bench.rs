@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{BenchmarkResult, BenchmarkSuite, BenchmarkTask};
+use super::{BenchmarkResult, BenchmarkSuite, BenchmarkTask, UNGRADED_PREFIX};
 use crate::error::{BenchError, BenchResult};
 use crate::harness::TaskResponse;
 
@@ -52,25 +52,6 @@ impl SWEBenchSuite {
             metadata: HashMap::new(),
         }
     }
-
-    /// Apply a patch inside a Docker container and run tests
-    async fn validate_in_docker(
-        &self,
-        _task: &BenchmarkTask,
-        _patch: &str,
-        _docker_image: &str,
-        _timeout_secs: u64,
-    ) -> BenchResult<(bool, String)> {
-        // Docker validation disabled for v0.3.0 — falls back to patch format check
-        Err(BenchError::Benchmark(
-            "Docker validation not available in this build".to_string(),
-        ))
-    }
-
-    /// Fallback validation without Docker — just check patch format
-    fn validate_patch_format(&self, patch: &str) -> bool {
-        patch.starts_with("diff ") || patch.starts_with("--- ") || patch.starts_with("Index: ")
-    }
 }
 
 #[async_trait]
@@ -79,7 +60,7 @@ impl BenchmarkSuite for SWEBenchSuite {
         "swe_bench"
     }
     fn description(&self) -> &str {
-        "SWE-bench: Software engineering tasks from GitHub issues"
+        "SWE-bench: Software engineering tasks from GitHub issues (loads tasks; patches are not graded yet)"
     }
     fn task_count(&self) -> usize {
         self.tasks.len()
@@ -157,44 +138,28 @@ impl BenchmarkSuite for SWEBenchSuite {
     ) -> BenchResult<BenchmarkResult> {
         let started_at = chrono::Utc::now();
 
-        let (passed, validation_output, error) = match &response.patch {
-            Some(patch) => {
-                // Try Docker validation first
-                let docker_image = task
-                    .metadata
-                    .get("docker_image")
-                    .map(|s| s.as_str())
-                    .unwrap_or("agentbench/swe-bench:latest");
-                let timeout_secs = task
-                    .metadata
-                    .get("timeout_secs")
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(300);
-
-                match self
-                    .validate_in_docker(task, patch, docker_image, timeout_secs)
-                    .await
-                {
-                    Ok((passed, output)) => (passed, Some(output), None),
-                    Err(e) => {
-                        // Docker failed — fall back to patch format check
-                        let format_ok = self.validate_patch_format(patch);
-                        (
-                            format_ok,
-                            Some(format!(
-                                "Docker failed: {}\nFalling back to format check",
-                                e
-                            )),
-                            Some(e.to_string()),
-                        )
-                    }
-                }
-            }
-            None => (false, Some("No patch provided".to_string()), None),
+        // SWE-bench grading means checking out the repo at `base_commit` inside the
+        // instance's own environment, applying the model patch and the `test_patch`, and
+        // running the FAIL_TO_PASS / PASS_TO_PASS tests. agentbench does not do that yet,
+        // so a patch is reported as UNGRADED instead of being guessed at. Only a missing
+        // patch is a real (graded) failure.
+        let (validation_output, error) = match &response.patch {
+            Some(patch) if !patch.trim().is_empty() => (
+                Some(format!(
+                    "Patch received ({} bytes) but NOT evaluated: SWE-bench grading is not implemented.",
+                    patch.len()
+                )),
+                Some(format!(
+                    "{} SWE-bench grading is not implemented; this patch was not applied or tested",
+                    UNGRADED_PREFIX
+                )),
+            ),
+            _ => (Some("No patch provided".to_string()), None),
         };
+        let passed = false;
 
         let finished_at = chrono::Utc::now();
-        let score = if passed { 1.0 } else { 0.0 };
+        let score = 0.0;
 
         Ok(BenchmarkResult {
             task_id: task.id.clone(),
@@ -214,7 +179,12 @@ impl BenchmarkSuite for SWEBenchSuite {
         if results.is_empty() {
             return 0.0;
         }
+        // Ungraded results say nothing about the harness, so they are left out.
+        let graded = results.iter().filter(|r| !r.is_ungraded()).count();
+        if graded == 0 {
+            return 0.0;
+        }
         let passed = results.iter().filter(|r| r.passed).count();
-        passed as f64 / results.len() as f64
+        passed as f64 / graded as f64
     }
 }

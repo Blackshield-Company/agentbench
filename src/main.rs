@@ -172,11 +172,17 @@ async fn main() -> anyhow::Result<()> {
                     let metrics = crate::metrics::RunMetrics::from_results(&results);
                     println!("AgentBench Results — {} tasks", metrics.total_tasks);
                     println!(
-                        "Passed: {}/{} ({:.1}%)",
+                        "Passed: {}/{} graded ({:.1}%)",
                         metrics.passed_tasks,
-                        metrics.total_tasks,
+                        metrics.total_tasks - metrics.ungraded_tasks,
                         metrics.pass_rate * 100.0
                     );
+                    if metrics.ungraded_tasks > 0 {
+                        println!(
+                            "Ungraded: {} (the suite has no validator for these; they are not counted as pass or fail)",
+                            metrics.ungraded_tasks
+                        );
+                    }
                     println!(
                         "Tokens: {} ({} in / {} out)",
                         metrics.total_tokens_input + metrics.total_tokens_output,

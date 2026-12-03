@@ -26,6 +26,12 @@ impl Report {
         ));
         md.push_str(&format!("- **Passed:** {}\n", self.metrics.passed_tasks));
         md.push_str(&format!("- **Failed:** {}\n", self.metrics.failed_tasks));
+        if self.metrics.ungraded_tasks > 0 {
+            md.push_str(&format!(
+                "- **Ungraded:** {} (not counted in the pass rate)\n",
+                self.metrics.ungraded_tasks
+            ));
+        }
         md.push_str(&format!(
             "- **Pass Rate:** {:.1}%\n",
             self.metrics.pass_rate * 100.0
@@ -45,7 +51,13 @@ impl Report {
         md.push_str("|------|--------|-------|---------|-------|--------|\n");
 
         for r in &self.results {
-            let status = if r.passed { "✅ PASS" } else { "❌ FAIL" };
+            let status = if r.is_ungraded() {
+                "⚪ UNGRADED"
+            } else if r.passed {
+                "✅ PASS"
+            } else {
+                "❌ FAIL"
+            };
             md.push_str(&format!(
                 "| {} | {} | {:.2} | {}ms | {} | {} |\n",
                 r.task_id,
@@ -67,7 +79,9 @@ impl Report {
     pub fn to_html(&self) -> String {
         let mut rows = String::new();
         for r in &self.results {
-            let (status, class) = if r.passed {
+            let (status, class) = if r.is_ungraded() {
+                ("UNGRADED", "ungraded")
+            } else if r.passed {
                 ("PASS", "pass")
             } else {
                 ("FAIL", "fail")
@@ -99,6 +113,7 @@ th, td {{ border: 1px solid #5a3a8a; padding: 6px 10px; text-align: left; }}
 th {{ background: #2b1a4a; color: #36f9f6; }}
 tr.pass td {{ color: #7ee787; }}
 tr.fail td {{ color: #ff6b6b; }}
+tr.ungraded td {{ color: #c9b458; }}
 .footer {{ margin-top: 2em; color: #8a7aa8; font-size: 0.85em; }}
 </style>
 </head>
@@ -114,6 +129,7 @@ tr.fail td {{ color: #ff6b6b; }}
 <li>Total Tasks: {}</li>
 <li>Passed: {}</li>
 <li>Failed: {}</li>
+<li>Ungraded: {}</li>
 <li>Pass Rate: {:.1}%</li>
 <li>Avg Latency: {:.0}ms</li>
 <li>Total Tokens: {}</li>
@@ -134,6 +150,7 @@ tr.fail td {{ color: #ff6b6b; }}
             self.metrics.total_tasks,
             self.metrics.passed_tasks,
             self.metrics.failed_tasks,
+            self.metrics.ungraded_tasks,
             self.metrics.pass_rate * 100.0,
             self.metrics.avg_latency_ms,
             self.metrics.total_tokens_input + self.metrics.total_tokens_output,

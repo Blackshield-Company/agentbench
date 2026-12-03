@@ -39,6 +39,20 @@ pub struct BenchmarkResult {
     pub finished_at: chrono::DateTime<chrono::Utc>,
 }
 
+/// Prefix of `BenchmarkResult::error` for a result that was never actually graded
+/// (the suite has no real validator for it). Such a result is neither a pass nor a
+/// failure of the harness, and must not count towards the pass rate.
+pub const UNGRADED_PREFIX: &str = "ungraded:";
+
+impl BenchmarkResult {
+    /// True if the suite could not grade this response (see [`UNGRADED_PREFIX`]).
+    pub fn is_ungraded(&self) -> bool {
+        self.error
+            .as_deref()
+            .is_some_and(|e| e.starts_with(UNGRADED_PREFIX))
+    }
+}
+
 /// Configuration for a benchmark run
 #[derive(Debug, Clone)]
 pub struct BenchmarkRunConfig {
