@@ -1,7 +1,5 @@
 # AgentBench v0.1.0 Implementation Plan
 
-> **For Hermes:** Use subagent-driven-development skill to implement this plan task-by-task.
-
 **Goal:** Build an open-source, self-hostable benchmark runner for AI coding agents. Point it at any harness (OpenShark, Hermes, Claude Code, Codex, generic OpenAI API), run SWE-bench / Terminal-bench / LiveCodeBench tasks, collect structured results, and render beautiful comparisons via TUI + web dashboard.
 
 **Architecture:** Rust CLI binary with pluggable harness adapters, benchmark suite definitions in YAML, Docker-isolated task execution, SQLite results store, ratatui real-time TUI, and an embedded Axum web dashboard. Synthwave aesthetic throughout.
@@ -71,9 +69,9 @@ agentbench/
 **Objective:** Create the project skeleton and add all required crates.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/Cargo.toml`
-- Create: `/home/synth/projects/agentbench/.gitignore`
-- Create: `/home/synth/projects/agentbench/src/main.rs`
+- Create: `Cargo.toml`
+- Create: `.gitignore`
+- Create: `src/main.rs`
 
 **Step 1: Create Cargo.toml**
 
@@ -195,7 +193,7 @@ pub enum Commands {
 
 **Step 5: Verify compilation**
 
-Run: `cd /home/synth/projects/agentbench && cargo check`
+Run: `cargo check` (from the repository root)
 Expected: Clean compile, no errors.
 
 **Step 6: Commit**
@@ -213,8 +211,8 @@ git commit -m "feat: initialize AgentBench project skeleton"
 **Objective:** Define a custom Error type using thiserror for the entire crate.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/error.rs`
-- Modify: `/home/synth/projects/agentbench/src/main.rs` (add mod error)
+- Create: `src/error.rs`
+- Modify: `src/main.rs` (add mod error)
 
 **Step 1: Create src/error.rs**
 
@@ -274,8 +272,8 @@ git commit -m "feat: add centralized error type"
 **Objective:** Load benchmark suite configurations from YAML files.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/config.rs`
-- Create: `/home/synth/projects/agentbench/benches/swe-bench-lite.yml`
+- Create: `src/config.rs`
+- Create: `benches/swe-bench-lite.yml`
 
 **Step 1: Create src/config.rs**
 
@@ -409,7 +407,7 @@ git commit -m "feat: add YAML config loading with benchmark suite schema"
 **Objective:** Create the core abstraction that all agent harnesses implement.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/harness/mod.rs`
+- Create: `src/harness/mod.rs`
 
 **Step 1: Create src/harness/mod.rs**
 
@@ -541,8 +539,8 @@ git commit -m "feat: define HarnessAdapter trait and registry"
 **Objective:** Implement the most basic harness — any OpenAI-compatible API endpoint.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/harness/generic.rs`
-- Modify: `/home/synth/projects/agentbench/src/harness/mod.rs` (add pub mod generic)
+- Create: `src/harness/generic.rs`
+- Modify: `src/harness/mod.rs` (add pub mod generic)
 
 **Step 1: Create src/harness/generic.rs**
 
@@ -739,11 +737,11 @@ git commit -m "feat: add generic OpenAI-compatible harness adapter"
 **Objective:** Create placeholder adapters for OpenShark, Hermes, Claude Code, and Codex so the registry is complete.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/harness/openshark.rs`
-- Create: `/home/synth/projects/agentbench/src/harness/hermes.rs`
-- Create: `/home/synth/projects/agentbench/src/harness/claude_code.rs`
-- Create: `/home/synth/projects/agentbench/src/harness/codex.rs`
-- Modify: `/home/synth/projects/agentbench/src/harness/mod.rs`
+- Create: `src/harness/openshark.rs`
+- Create: `src/harness/hermes.rs`
+- Create: `src/harness/claude_code.rs`
+- Create: `src/harness/codex.rs`
+- Modify: `src/harness/mod.rs`
 
 **Step 1: Create src/harness/openshark.rs**
 
@@ -864,7 +862,7 @@ git commit -m "feat: add harness adapter stubs for openshark, hermes, claude_cod
 **Objective:** Create the abstraction for benchmark suites (SWE-bench, Terminal-bench, etc.).
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/benchmark/mod.rs`
+- Create: `src/benchmark/mod.rs`
 
 **Step 1: Create src/benchmark/mod.rs**
 
@@ -995,8 +993,8 @@ git commit -m "feat: define BenchmarkSuite trait and registry"
 **Objective:** Create a benchmark suite that can load SWE-bench tasks from HuggingFace or local JSON.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/benchmark/swe_bench.rs`
-- Modify: `/home/synth/projects/agentbench/src/benchmark/mod.rs`
+- Create: `src/benchmark/swe_bench.rs`
+- Modify: `src/benchmark/mod.rs`
 
 **Step 1: Create src/benchmark/swe_bench.rs**
 
@@ -1115,9 +1113,9 @@ git commit -m "feat: add SWE-bench suite loader (local JSON, stub validation)"
 **Objective:** Create placeholder benchmark suites for Terminal-bench and LiveCodeBench.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/benchmark/terminal_bench.rs`
-- Create: `/home/synth/projects/agentbench/src/benchmark/livecodebench.rs`
-- Modify: `/home/synth/projects/agentbench/src/benchmark/mod.rs`
+- Create: `src/benchmark/terminal_bench.rs`
+- Create: `src/benchmark/livecodebench.rs`
+- Modify: `src/benchmark/mod.rs`
 
 **Step 1: Create src/benchmark/terminal_bench.rs**
 
@@ -1230,7 +1228,7 @@ git commit -m "feat: add terminal-bench and livecodebench suite stubs"
 **Objective:** Build the runner that orchestrates harness execution over benchmark tasks with concurrency, timeouts, and retries.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/runner.rs`
+- Create: `src/runner.rs`
 
 **Step 1: Create src/runner.rs**
 
@@ -1458,7 +1456,7 @@ git commit -m "feat: add concurrent task runner with semaphore, timeout, retry"
 **Objective:** Create the persistent store for benchmark runs and results.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/db.rs`
+- Create: `src/db.rs`
 
 **Step 1: Create src/db.rs**
 
@@ -1631,7 +1629,7 @@ git commit -m "feat: add SQLite database schema for runs and results"
 **Objective:** Add structured metrics tracking (tokens, cost, latency) per task and per run.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/metrics.rs`
+- Create: `src/metrics.rs`
 
 **Step 1: Create src/metrics.rs**
 
@@ -1737,8 +1735,8 @@ git commit -m "feat: add metrics collection (latency, tokens, cost model)"
 **Objective:** Make `agentbench run --config ... --harness ...` actually execute a benchmark.
 
 **Files:**
-- Modify: `/home/synth/projects/agentbench/src/main.rs`
-- Modify: `/home/synth/projects/agentbench/src/cli.rs` (if needed)
+- Modify: `src/main.rs`
+- Modify: `src/cli.rs` (if needed)
 
 **Step 1: Update src/main.rs**
 
@@ -1875,8 +1873,8 @@ git commit -m "feat: wire up run, list, tui, web, report CLI commands"
 **Objective:** Implement basic report export for completed runs.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/report.rs`
-- Modify: `/home/synth/projects/agentbench/src/main.rs`
+- Create: `src/report.rs`
+- Modify: `src/main.rs`
 
 **Step 1: Create src/report.rs**
 
@@ -1987,9 +1985,9 @@ git commit -m "feat: add report generation (markdown, json, html stubs)"
 **Objective:** Create the TUI application structure with ratatui.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/tui/mod.rs`
-- Create: `/home/synth/projects/agentbench/src/tui/app.rs`
-- Create: `/home/synth/projects/agentbench/src/tui/theme.rs`
+- Create: `src/tui/mod.rs`
+- Create: `src/tui/app.rs`
+- Create: `src/tui/theme.rs`
 
 **Step 1: Create src/tui/mod.rs**
 
@@ -2155,7 +2153,7 @@ git commit -m "feat: add ratatui TUI skeleton with synthwave theme"
 **Objective:** Build the actual TUI layout — header, run list, detail pane, status bar.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/tui/ui.rs`
+- Create: `src/tui/ui.rs`
 
 **Step 1: Create src/tui/ui.rs**
 
@@ -2333,9 +2331,9 @@ git commit -m "feat: add TUI layout with header, run list, detail pane, footer"
 **Objective:** Create the embedded Axum server for the web dashboard.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/src/web/mod.rs`
-- Create: `/home/synth/projects/agentbench/src/web/routes.rs`
-- Create: `/home/synth/projects/agentbench/src/web/state.rs`
+- Create: `src/web/mod.rs`
+- Create: `src/web/routes.rs`
+- Create: `src/web/state.rs`
 
 **Step 1: Create src/web/mod.rs**
 
@@ -2485,7 +2483,7 @@ git commit -m "feat: add Axum web dashboard stub with API routes"
 **Objective:** Add CI workflow for check, fmt, clippy, test.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/.github/workflows/ci.yml`
+- Create: `.github/workflows/ci.yml`
 
 **Step 1: Create .github/workflows/ci.yml**
 
@@ -2552,7 +2550,7 @@ git commit -m "ci: add GitHub Actions workflow for check, fmt, clippy, test"
 **Objective:** Add release workflow triggered by version tags.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/.github/workflows/release.yml`
+- Create: `.github/workflows/release.yml`
 
 **Step 1: Create .github/workflows/release.yml**
 
@@ -2629,8 +2627,8 @@ git commit -m "ci: add release workflow with multi-target builds"
 **Objective:** Add project README and MIT license.
 
 **Files:**
-- Create: `/home/synth/projects/agentbench/README.md`
-- Create: `/home/synth/projects/agentbench/LICENSE`
+- Create: `README.md`
+- Create: `LICENSE`
 
 **Step 1: Create README.md**
 
@@ -2762,7 +2760,7 @@ git commit -m "docs: add README and MIT license"
 **Step 1: Run quality checks**
 
 ```bash
-cd /home/synth/projects/agentbench
+cd path/to/agentbench
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test
