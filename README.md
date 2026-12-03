@@ -118,7 +118,7 @@ scoring:
 
 | Type | Description | Validation |
 |------|-------------|------------|
-| `swe_bench` | Software engineering tasks | Docker + pytest |
+| `swe_bench` | Software engineering tasks | **Not graded yet.** Tasks load and patches are collected, but results are marked `ungraded` and are not counted as pass or fail |
 | `terminal_bench` | Shell command tasks | stdout matching |
 | `livecodebench` | Live coding challenges | Compile + test |
 

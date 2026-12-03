@@ -90,8 +90,9 @@ async fn test_runner_swe_bench() {
         .unwrap();
 
     assert_eq!(results.len(), 3);
-    // Mock harness returns a patch, so format check passes
-    assert!(results.iter().all(|r| r.passed));
+    // SWE-bench grading is not implemented: a patch must never count as a pass,
+    // it is reported as ungraded instead.
+    assert!(results.iter().all(|r| !r.passed && r.is_ungraded()));
 }
 
 #[tokio::test]

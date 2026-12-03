@@ -15,6 +15,9 @@ pub struct RunMetrics {
     pub total_tasks: usize,
     pub passed_tasks: usize,
     pub failed_tasks: usize,
+    /// Tasks the suite could not grade; excluded from passed/failed and the pass rate.
+    #[serde(default)]
+    pub ungraded_tasks: usize,
     pub total_latency_ms: u64,
     pub total_tokens_input: u64,
     pub total_tokens_output: u64,
@@ -26,6 +29,8 @@ pub struct RunMetrics {
 impl RunMetrics {
     pub fn from_results(results: &[crate::benchmark::BenchmarkResult]) -> Self {
         let total = results.len();
+        let ungraded = results.iter().filter(|r| r.is_ungraded()).count();
+        let graded = total - ungraded;
         let passed = results.iter().filter(|r| r.passed).count();
 
         let total_latency: u64 = results.iter().map(|r| r.response.latency_ms).sum();
@@ -52,13 +57,14 @@ impl RunMetrics {
         Self {
             total_tasks: total,
             passed_tasks: passed,
-            failed_tasks: total - passed,
+            failed_tasks: graded - passed,
+            ungraded_tasks: ungraded,
             total_latency_ms: total_latency,
             total_tokens_input: total_input,
             total_tokens_output: total_output,
             total_cost_usd: total_cost,
-            pass_rate: if total > 0 {
-                passed as f64 / total as f64
+            pass_rate: if graded > 0 {
+                passed as f64 / graded as f64
             } else {
                 0.0
             },
