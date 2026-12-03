@@ -104,10 +104,14 @@ impl HarnessAdapter for OpenCodeHarness {
             }
         } else {
             // CLI mode — run opencode command
-            let output = std::process::Command::new("opencode")
+            // tokio's Command (not std's) so the runner's timeout can cancel
+            // the run, and kill_on_drop so a cancelled run doesn't linger.
+            let output = tokio::process::Command::new("opencode")
                 .arg("--prompt")
                 .arg(&task.prompt)
+                .kill_on_drop(true)
                 .output()
+                .await
                 .map_err(|e| {
                     BenchError::Harness(format!(
                         "Failed to run opencode CLI: {}. Make sure 'opencode' is installed.",
@@ -156,9 +160,11 @@ impl HarnessAdapter for OpenCodeHarness {
             Ok(resp.status().is_success())
         } else {
             // Check if opencode CLI is available
-            match std::process::Command::new("opencode")
+            match tokio::process::Command::new("opencode")
                 .arg("--version")
+                .kill_on_drop(true)
                 .output()
+                .await
             {
                 Ok(output) => Ok(output.status.success()),
                 Err(_) => Ok(false),
