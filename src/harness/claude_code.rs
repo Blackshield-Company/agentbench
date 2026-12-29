@@ -72,23 +72,16 @@ impl HarnessAdapter for ClaudeCodeHarness {
         // Build the prompt file
         // One prompt file per task, so concurrent workers don't overwrite
         // each other's prompt.
-        let safe_id: String = task
-            .id
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let prompt_path = format!("{}/prompt-{}.txt", workspace, safe_id);
+        let prompt_path = prompt_path(workspace, &task.id);
         tokio::fs::write(&prompt_path, &task.prompt).await?;
 
         // Run Claude Code with the prompt
         let mut cmd = Command::new("claude");
-        cmd.args(["code", "--prompt", &prompt_path, "--workspace", workspace])
+        cmd.arg("code")
+            .arg("--prompt")
+            .arg(&prompt_path)
+            .arg("--workspace")
+            .arg(workspace)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
@@ -130,6 +123,25 @@ impl HarnessAdapter for ClaudeCodeHarness {
     async fn shutdown(&self) -> BenchResult<()> {
         Ok(())
     }
+}
+
+fn prompt_path(workspace: &str, task_id: &str) -> std::path::PathBuf {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let safe_id: String = task_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut hasher = DefaultHasher::new();
+    task_id.hash(&mut hasher);
+    std::path::Path::new(workspace).join(format!("prompt-{}-{:016x}.txt", safe_id, hasher.finish()))
 }
 
 fn ensure_cli_success(status: &std::process::ExitStatus, output: &str) -> BenchResult<()> {
@@ -182,6 +194,15 @@ mod tests {
             .args(["-c", "exit 9"])
             .status()
             .expect("failed exit status")
+    }
+
+    #[test]
+    fn prompt_paths_distinguish_ids_with_the_same_sanitized_form() {
+        let first = prompt_path("workspace", "task/a");
+        let second = prompt_path("workspace", "task?a");
+
+        assert_ne!(first, second);
+        assert_eq!(first, prompt_path("workspace", "task/a"));
     }
 
     #[test]
