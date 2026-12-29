@@ -184,6 +184,41 @@ async fn test_runner_livecodebench() {
     assert!(results.iter().all(|r| !r.passed));
 }
 
+#[tokio::test]
+async fn configured_model_is_preserved_for_cost_accounting() {
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let runner = Runner::new(db);
+    let harness = make_mock_harness().await;
+    let mut suite = SWEBenchSuite::new();
+    let dataset = make_dataset_config("data/swe-bench-sample.json");
+    suite.load_tasks(&dataset).await.unwrap();
+    let run_config = BenchmarkRunConfig {
+        harness_name: "mock".to_string(),
+        max_tasks: Some(1),
+        shuffle: false,
+        seed: None,
+    };
+    let mut bench_config = make_bench_config("swe_bench", dataset);
+    bench_config.harness.model = Some("gpt-4o".to_string());
+
+    let results = runner
+        .run(harness, &suite, &run_config, &bench_config)
+        .await
+        .unwrap();
+
+    let response = &results[0].response;
+    assert_eq!(
+        response.metadata.get("model").map(String::as_str),
+        Some("gpt-4o")
+    );
+    let metrics = agentbench::metrics::RunMetrics::from_results(&results);
+    let expected_cost = agentbench::metrics::get_cost_model("gpt-4o")
+        .unwrap()
+        .estimate(response.tokens_input, response.tokens_output);
+    assert!(expected_cost > 0.0);
+    assert_eq!(metrics.total_cost_usd, expected_cost);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn duplicate_task_ids_are_validated_against_their_own_task() {

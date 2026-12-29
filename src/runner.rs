@@ -144,6 +144,12 @@ impl Runner {
                 Ok(mut r) => {
                     // Ensure harness_name matches the actual harness used
                     r.harness_name = config.harness_name.clone();
+                    if let Some(model) = &bench_config.harness.model {
+                        r.response
+                            .metadata
+                            .entry("model".to_string())
+                            .or_insert_with(|| model.clone());
+                    }
                     // Track cost if budget is configured
                     if let Some(ref mut tracker) = budget_tracker {
                         let model = r
