@@ -102,15 +102,68 @@ impl LiveCodeBenchSuite {
 
         // Run tests if test code is provided
         if let Some(test_code) = &task.test_patch {
-            let test_file = temp_path.join("test_solution.py");
-            fs::write(&test_file, test_code).await?;
-
-            let mut test_cmd = Command::new("python");
+            let mut test_cmd = match language {
+                "python" => {
+                    let test_file = temp_path.join("test_solution.py");
+                    fs::write(&test_file, test_code).await?;
+                    let mut cmd = Command::new("python");
+                    cmd.args(["-m", "pytest", "test_solution.py", "-v"]);
+                    cmd
+                }
+                "rust" => {
+                    let test_file = temp_path.join("test_solution.rs");
+                    fs::write(&test_file, test_code).await?;
+                    let test_binary =
+                        temp_path.join(format!("test_solution{}", std::env::consts::EXE_SUFFIX));
+                    let mut compile_cmd = Command::new("rustc");
+                    compile_cmd
+                        .args(["--edition", "2021", "--test", "test_solution.rs", "-o"])
+                        .arg(&test_binary)
+                        .current_dir(temp_path)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .kill_on_drop(true);
+                    match timeout(Duration::from_secs(timeout_secs), compile_cmd.output()).await {
+                        Ok(Ok(output)) if !output.status.success() => {
+                            return Ok((
+                                false,
+                                format!(
+                                    "Test compilation failed:\n{}",
+                                    String::from_utf8_lossy(&output.stderr)
+                                ),
+                            ));
+                        }
+                        Ok(Ok(_)) => {}
+                        Ok(Err(e)) => {
+                            return Err(BenchError::TaskExecution(format!(
+                                "Test compilation execution failed: {}",
+                                e
+                            )));
+                        }
+                        Err(_) => {
+                            return Err(BenchError::TaskExecution(format!(
+                                "Test compilation timeout after {}s",
+                                timeout_secs
+                            )));
+                        }
+                    }
+                    Command::new(test_binary)
+                }
+                "javascript" | "js" => {
+                    let test_file = temp_path.join("test_solution.js");
+                    fs::write(&test_file, test_code).await?;
+                    let mut cmd = Command::new("node");
+                    cmd.arg("test_solution.js");
+                    cmd
+                }
+                _ => {
+                    return Err(BenchError::Benchmark(format!(
+                        "Unsupported language: {}",
+                        language
+                    )));
+                }
+            };
             test_cmd
-                .arg("-m")
-                .arg("pytest")
-                .arg("test_solution.py")
-                .arg("-v")
                 .current_dir(temp_path)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -280,5 +333,56 @@ impl BenchmarkSuite for LiveCodeBenchSuite {
             return 0.0;
         }
         results.iter().map(|r| r.score).sum::<f64>() / results.len() as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task_with_tests(language: &str, test_code: &str) -> BenchmarkTask {
+        BenchmarkTask {
+            id: "task-1".to_string(),
+            task_type: "livecodebench".to_string(),
+            repo: None,
+            base_commit: None,
+            problem_statement: String::new(),
+            hints: vec![],
+            test_patch: Some(test_code.to_string()),
+            expected_files: vec![],
+            metadata: HashMap::from([("language".to_string(), language.to_string())]),
+        }
+    }
+
+    #[tokio::test]
+    async fn runs_javascript_tests_with_node() {
+        let task = task_with_tests(
+            "javascript",
+            "const assert = require('assert');\nconst { add } = require('./solution');\nassert.strictEqual(add(1, 2), 3);\n",
+        );
+        let code = "function add(a, b) { return a + b; }\nmodule.exports = { add };\n";
+
+        let (passed, output) = LiveCodeBenchSuite::new()
+            .validate_code(&task, code, 10)
+            .await
+            .expect("JavaScript validation should execute");
+
+        assert!(passed, "{output}");
+    }
+
+    #[tokio::test]
+    async fn runs_rust_tests_with_rustc() {
+        let task = task_with_tests(
+            "rust",
+            "#[path = \"solution.rs\"]\nmod solution;\n\n#[test]\nfn adds_numbers() {\n    assert_eq!(solution::add(1, 2), 3);\n}\n",
+        );
+        let code = "pub fn add(a: i32, b: i32) -> i32 { a + b }\nfn main() {}\n";
+
+        let (passed, output) = LiveCodeBenchSuite::new()
+            .validate_code(&task, code, 10)
+            .await
+            .expect("Rust validation should execute");
+
+        assert!(passed, "{output}");
     }
 }
