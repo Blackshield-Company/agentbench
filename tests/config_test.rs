@@ -40,3 +40,14 @@ fn test_load_config_invalid_yaml() {
     assert!(result.is_err());
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn test_load_config_rejects_unknown_fields() {
+    let content = std::fs::read_to_string(project_root().join("benches/sample-benchmark.yml"))
+        .unwrap()
+        .replace("api_key: null", "api-key: secret");
+    let error = serde_yaml::from_str::<BenchmarkConfig>(&content)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("unknown field `api-key`"));
+}

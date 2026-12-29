@@ -5,6 +5,7 @@ use std::path::Path;
 use crate::error::BenchResult;
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BenchmarkConfig {
     pub name: String,
     pub description: String,
@@ -16,6 +17,7 @@ pub struct BenchmarkConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DatasetConfig {
     pub source: String, // "huggingface", "local", "git"
     pub path: String,
@@ -25,6 +27,7 @@ pub struct DatasetConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HarnessConfig {
     pub name: String,
     pub adapter: String, // "generic", "openshark", "hermes", "claude_code", "codex"
@@ -35,6 +38,7 @@ pub struct HarnessConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RunnerConfig {
     pub max_workers: usize,
     pub timeout_secs: u64,
@@ -44,6 +48,7 @@ pub struct RunnerConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScoringConfig {
     pub metric: String, // "pass_rate", "exact_match", "bleu"
     pub thresholds: Option<HashMap<String, f64>>,
@@ -94,19 +99,11 @@ impl BenchmarkConfig {
             )));
         }
 
-        let valid_adapters = [
-            "generic",
-            "mock",
-            "openshark",
-            "hermes",
-            "claude_code",
-            "codex",
-            "opencode",
-        ];
-        if !valid_adapters.contains(&self.harness.adapter.as_str()) {
+        if !crate::harness::HARNESS_ADAPTERS.contains(&self.harness.adapter.as_str()) {
             return Err(crate::error::BenchError::Config(format!(
                 "Unknown harness adapter: '{}'. Must be one of: {:?}",
-                self.harness.adapter, valid_adapters
+                self.harness.adapter,
+                crate::harness::HARNESS_ADAPTERS
             )));
         }
 

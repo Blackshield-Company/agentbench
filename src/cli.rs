@@ -1,4 +1,12 @@
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+use std::num::NonZeroUsize;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub enum OutputFormat {
+    Table,
+    Json,
+    Markdown,
+}
 
 #[derive(Parser)]
 #[command(name = "agentbench")]
@@ -20,14 +28,14 @@ pub enum Commands {
         #[arg(short = 'H', long)]
         harness: Option<String>,
         /// Output format: table, json, markdown
-        #[arg(short, long, default_value = "table")]
-        output: String,
+        #[arg(short, long, value_enum, default_value = "table")]
+        output: OutputFormat,
         /// Dry-run mode — use mock harness, no external API calls
         #[arg(long)]
         dry_run: bool,
         /// Maximum number of tasks to run (for quick testing)
         #[arg(short, long)]
-        max_tasks: Option<usize>,
+        max_tasks: Option<NonZeroUsize>,
     },
     /// Start the TUI dashboard
     Tui,

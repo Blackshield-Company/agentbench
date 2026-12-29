@@ -12,6 +12,16 @@ pub mod mock;
 pub mod opencode;
 pub mod openshark;
 
+pub const HARNESS_ADAPTERS: [&str; 7] = [
+    "generic",
+    "mock",
+    "openshark",
+    "hermes",
+    "claude_code",
+    "codex",
+    "opencode",
+];
+
 /// A single task given to a harness
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Task {

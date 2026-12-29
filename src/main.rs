@@ -19,12 +19,13 @@ use crate::benchmark::{
     livecodebench::LiveCodeBenchSuite, swe_bench::SWEBenchSuite,
     terminal_bench::TerminalBenchSuite, BenchmarkRunConfig, BenchmarkSuite,
 };
-use crate::cli::{Cli, Commands};
+use crate::cli::{Cli, Commands, OutputFormat};
 use crate::config::BenchmarkConfig;
 use crate::db::Database;
 use crate::harness::{
     claude_code::ClaudeCodeHarness, codex::CodexHarness, generic::GenericOpenAIHarness,
     hermes::HermesHarness, openshark::OpenSharkHarness, HarnessAdapter, HarnessAdapterConfig,
+    HARNESS_ADAPTERS,
 };
 use crate::runner::Runner;
 
@@ -42,7 +43,6 @@ async fn main() -> anyhow::Result<()> {
             max_tasks,
         } => {
             let bench_config = BenchmarkConfig::from_file(&config)?;
-            let db = Arc::new(Database::new("agentbench.db")?);
 
             // Harness resolution: --harness flag wins; --dry-run forces mock;
             // otherwise fall back to the config file's harness.adapter.
@@ -51,6 +51,13 @@ async fn main() -> anyhow::Result<()> {
                 (None, true) => "mock".to_string(),
                 (None, false) => bench_config.harness.adapter.clone(),
             };
+
+            if !HARNESS_ADAPTERS.contains(&harness.as_str()) {
+                return Err(anyhow::anyhow!(
+                    "Unknown harness: '{}'. Available: generic, mock, openshark, hermes, claude_code, codex, opencode",
+                    harness
+                ));
+            }
 
             let harness_adapter: Box<dyn HarnessAdapter> = if dry_run {
                 let mut h = crate::harness::mock::MockHarness::new();
@@ -139,21 +146,22 @@ async fn main() -> anyhow::Result<()> {
 
             let run_config = BenchmarkRunConfig {
                 harness_name: harness.clone(),
-                max_tasks,
+                max_tasks: max_tasks.map(|limit| limit.get()),
                 shuffle: false,
                 seed: None,
             };
 
+            let db = Arc::new(Database::new("agentbench.db")?);
             let runner = Runner::new(db.clone());
             let results = runner
                 .run(harness_arc, suite_box.as_ref(), &run_config, &bench_config)
                 .await?;
 
-            match output.as_str() {
-                "json" => {
+            match output {
+                OutputFormat::Json => {
                     println!("{}", serde_json::to_string_pretty(&results)?);
                 }
-                "markdown" => {
+                OutputFormat::Markdown => {
                     println!("# AgentBench Results\n");
                     println!("| Task | Passed | Score | Latency | Tokens |");
                     println!("|------|--------|-------|---------|--------|");
@@ -168,7 +176,7 @@ async fn main() -> anyhow::Result<()> {
                         );
                     }
                 }
-                _ => {
+                OutputFormat::Table => {
                     let metrics = crate::metrics::RunMetrics::from_results(&results);
                     println!("AgentBench Results — {} tasks", metrics.total_tasks);
                     println!(
