@@ -44,6 +44,7 @@ struct CodexResponse {
 struct CodexOutput {
     #[serde(rename = "type")]
     output_type: String,
+    #[serde(default)]
     content: Vec<CodexContent>,
 }
 
@@ -51,6 +52,7 @@ struct CodexOutput {
 struct CodexContent {
     #[serde(rename = "type")]
     content_type: String,
+    #[serde(default)]
     text: String,
 }
 
@@ -111,7 +113,9 @@ impl HarnessAdapter for CodexHarness {
         let output = codex_resp
             .output
             .iter()
+            .filter(|o| o.output_type == "message")
             .flat_map(|o| o.content.iter())
+            .filter(|c| c.content_type == "output_text")
             .map(|c| c.text.clone())
             .collect::<Vec<_>>()
             .join("\n");
