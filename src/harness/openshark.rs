@@ -11,7 +11,7 @@ use crate::error::{BenchError, BenchResult};
 pub struct OpenSharkHarness {
     config: Option<HarnessAdapterConfig>,
     client: Client,
-    process: Option<tokio::process::Child>,
+    process: tokio::sync::Mutex<Option<tokio::process::Child>>,
 }
 
 impl Default for OpenSharkHarness {
@@ -25,7 +25,7 @@ impl OpenSharkHarness {
         Self {
             config: None,
             client: Client::new(),
-            process: None,
+            process: tokio::sync::Mutex::new(None),
         }
     }
 }
@@ -65,11 +65,12 @@ impl HarnessAdapter for OpenSharkHarness {
             let mut cmd = Command::new("openshark");
             cmd.arg("--server")
                 .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
 
             match cmd.spawn() {
                 Ok(child) => {
-                    self.process = Some(child);
+                    *self.process.lock().await = Some(child);
                     // Give it a moment to start
                     tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
                 }
@@ -159,12 +160,83 @@ impl HarnessAdapter for OpenSharkHarness {
                 .await?;
             Ok(resp.status().is_success())
         } else {
-            Ok(self.process.is_some())
+            Ok(self.process.lock().await.is_some())
         }
     }
 
     async fn shutdown(&self) -> BenchResult<()> {
-        // Process will be killed when dropped
+        let child = self.process.lock().await.take();
+        if let Some(mut child) = child {
+            stop_process(&mut child).await?;
+        }
         Ok(())
+    }
+}
+
+async fn stop_process(child: &mut tokio::process::Child) -> BenchResult<()> {
+    let exited = child.try_wait().map_err(|e| {
+        BenchError::Harness(format!("Failed to check OpenShark process status: {}", e))
+    })?;
+    if exited.is_none() {
+        child
+            .kill()
+            .await
+            .map_err(|e| BenchError::Harness(format!("Failed to stop OpenShark process: {}", e)))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncBufReadExt;
+
+    #[test]
+    fn child_process_helper() {
+        if std::env::var_os("AGENTBENCH_OPENSHARK_TEST_CHILD").is_some() {
+            use std::io::Write;
+
+            println!("openshark-test-child-ready");
+            std::io::stdout().flush().expect("flush readiness marker");
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_process_kills_and_reaps_child() {
+        let mut command = Command::new(std::env::current_exe().expect("current test executable"));
+        command
+            .args([
+                "--exact",
+                "harness::openshark::tests::child_process_helper",
+                "--nocapture",
+            ])
+            .env("AGENTBENCH_OPENSHARK_TEST_CHILD", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let mut child = command.spawn().expect("spawn child test process");
+        let stdout = child.stdout.take().expect("capture child stdout");
+        let mut lines = tokio::io::BufReader::new(stdout).lines();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while let Some(line) = lines.next_line().await.expect("read child output") {
+                if line == "openshark-test-child-ready" {
+                    return;
+                }
+            }
+            panic!("child exited before signaling readiness");
+        })
+        .await
+        .expect("child should signal readiness");
+
+        tokio::time::timeout(std::time::Duration::from_secs(5), stop_process(&mut child))
+            .await
+            .expect("stopping the child should not hang")
+            .expect("stop child process");
+
+        assert!(child
+            .try_wait()
+            .expect("check reaped child status")
+            .is_some());
     }
 }
