@@ -31,7 +31,10 @@ impl RunMetrics {
         let total = results.len();
         let ungraded = results.iter().filter(|r| r.is_ungraded()).count();
         let graded = total - ungraded;
-        let passed = results.iter().filter(|r| r.passed).count();
+        let passed = results
+            .iter()
+            .filter(|r| r.passed && !r.is_ungraded())
+            .count();
 
         let total_latency: u64 = results.iter().map(|r| r.response.latency_ms).sum();
         let total_input: u64 = results.iter().map(|r| r.response.tokens_input).sum();

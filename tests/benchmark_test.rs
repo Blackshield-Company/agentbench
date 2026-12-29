@@ -137,4 +137,23 @@ mod swe_bench_grading {
 
         assert_eq!(suite.aggregate_score(&[ungraded_pass, graded_failure]), 0.0);
     }
+
+    #[tokio::test]
+    async fn ungraded_passes_are_excluded_from_run_outcome_counts() {
+        let suite = SWEBenchSuite::new();
+        let mut ungraded = suite
+            .validate(&task(), &response(Some("--- a/x\n+++ b/x\n")))
+            .await
+            .unwrap();
+        ungraded.passed = true;
+        ungraded.score = 1.0;
+
+        let metrics = RunMetrics::from_results(&[ungraded]);
+
+        assert_eq!(metrics.total_tasks, 1);
+        assert_eq!(metrics.passed_tasks, 0);
+        assert_eq!(metrics.failed_tasks, 0);
+        assert_eq!(metrics.ungraded_tasks, 1);
+        assert_eq!(metrics.pass_rate, 0.0);
+    }
 }
