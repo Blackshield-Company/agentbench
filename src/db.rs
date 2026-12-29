@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::benchmark::BenchmarkResult;
@@ -154,6 +154,28 @@ impl Database {
             runs.push(row?);
         }
         Ok(runs)
+    }
+
+    pub fn get_run(&self, run_id: &str) -> BenchResult<Option<RunSummary>> {
+        let conn = self.lock();
+        conn.query_row(
+            "SELECT id, harness_name, benchmark_name, started_at, finished_at, aggregate_score, tasks_completed, status FROM runs WHERE id = ?1",
+            params![run_id],
+            |row| {
+                Ok(RunSummary {
+                    id: row.get(0)?,
+                    harness_name: row.get(1)?,
+                    benchmark_name: row.get(2)?,
+                    started_at: row.get(3)?,
+                    finished_at: row.get(4)?,
+                    aggregate_score: row.get(5)?,
+                    tasks_completed: row.get(6)?,
+                    status: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
     }
 
     pub fn get_results(&self, run_id: &str) -> BenchResult<Vec<DbResult>> {

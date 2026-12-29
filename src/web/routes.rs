@@ -100,23 +100,18 @@ pub async fn get_run(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Json<serde_json::Value> {
-    match state.db.get_runs(100) {
-        Ok(runs) => {
-            if let Some(run) = runs.into_iter().find(|r| r.id == id) {
-                Json(serde_json::json!({
-                    "id": run.id,
-                    "harness": run.harness_name,
-                    "benchmark": run.benchmark_name,
-                    "status": run.status,
-                    "score": run.aggregate_score,
-                    "tasks_completed": run.tasks_completed,
-                    "started_at": run.started_at,
-                    "finished_at": run.finished_at,
-                }))
-            } else {
-                Json(serde_json::json!({"error": "Run not found"}))
-            }
-        }
+    match state.db.get_run(&id) {
+        Ok(Some(run)) => Json(serde_json::json!({
+            "id": run.id,
+            "harness": run.harness_name,
+            "benchmark": run.benchmark_name,
+            "status": run.status,
+            "score": run.aggregate_score,
+            "tasks_completed": run.tasks_completed,
+            "started_at": run.started_at,
+            "finished_at": run.finished_at,
+        })),
+        Ok(None) => Json(serde_json::json!({"error": "Run not found"})),
         Err(e) => Json(serde_json::json!({"error": e.to_string()})),
     }
 }
