@@ -164,6 +164,68 @@ impl HarnessAdapter for FlakyHarness {
     }
 }
 
+struct PanickingHarness;
+
+#[async_trait]
+impl HarnessAdapter for PanickingHarness {
+    fn name(&self) -> &str {
+        "panicking"
+    }
+    fn description(&self) -> &str {
+        "test double"
+    }
+    async fn init(&mut self, _config: HarnessAdapterConfig) -> agentbench::error::BenchResult<()> {
+        Ok(())
+    }
+    async fn execute_task(&self, _task: &Task) -> agentbench::error::BenchResult<TaskResponse> {
+        panic!("simulated harness panic");
+    }
+    async fn health_check(&self) -> agentbench::error::BenchResult<bool> {
+        Ok(true)
+    }
+    async fn shutdown(&self) -> agentbench::error::BenchResult<()> {
+        Ok(())
+    }
+}
+
+struct DropNotification(Arc<tokio::sync::Notify>);
+
+impl Drop for DropNotification {
+    fn drop(&mut self) {
+        self.0.notify_one();
+    }
+}
+
+struct PendingHarness {
+    started: Arc<tokio::sync::Notify>,
+    dropped: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl HarnessAdapter for PendingHarness {
+    fn name(&self) -> &str {
+        "pending"
+    }
+    fn description(&self) -> &str {
+        "test double"
+    }
+    async fn init(&mut self, _config: HarnessAdapterConfig) -> agentbench::error::BenchResult<()> {
+        Ok(())
+    }
+    async fn execute_task(&self, task: &Task) -> agentbench::error::BenchResult<TaskResponse> {
+        let _guard = DropNotification(self.dropped.clone());
+        self.started.notify_one();
+        std::future::pending::<()>().await;
+        Ok(ok_response(task))
+    }
+    async fn health_check(&self) -> agentbench::error::BenchResult<bool> {
+        Ok(true)
+    }
+    async fn shutdown(&self) -> agentbench::error::BenchResult<()> {
+        Ok(())
+    }
+}
+
 /// REGRESSION TEST for the runner deadlock fixed in d844e15:
 /// with more tasks than max_workers, workers blocked on a full results
 /// channel while holding semaphore permits deadlocked the run.
@@ -315,6 +377,64 @@ async fn test_retries_exhausted_records_failure() {
     assert!(!results[0].passed);
     assert!(results[0].error.is_some());
     assert_eq!(calls.load(Ordering::SeqCst), 3, "expected 1 + 2 attempts");
+}
+
+#[tokio::test]
+async fn test_panicking_worker_records_a_failed_result() {
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let runner = Runner::new(db);
+    let suite = load_suite().await;
+    let config = BenchmarkRunConfig {
+        max_tasks: Some(1),
+        ..run_config()
+    };
+
+    let results = runner
+        .run(
+            Arc::new(PanickingHarness),
+            &suite,
+            &config,
+            &make_bench_config(1, 30, 0),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(results.len(), 1);
+    assert!(!results[0].passed);
+    assert!(results[0]
+        .error
+        .as_deref()
+        .unwrap_or("")
+        .contains("panicked"));
+}
+
+#[tokio::test]
+async fn test_cancelling_run_drops_in_flight_harness_work() {
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let runner = Runner::new(db);
+    let suite = load_suite().await;
+    let started = Arc::new(tokio::sync::Notify::new());
+    let dropped = Arc::new(tokio::sync::Notify::new());
+    let harness = Arc::new(PendingHarness {
+        started: started.clone(),
+        dropped: dropped.clone(),
+    });
+    let config = BenchmarkRunConfig {
+        max_tasks: Some(1),
+        ..run_config()
+    };
+    let bench_config = make_bench_config(1, 30, 0);
+    let mut run = Box::pin(runner.run(harness, &suite, &config, &bench_config));
+
+    tokio::select! {
+        _ = started.notified() => {}
+        result = &mut run => panic!("run finished before cancellation: {:?}", result),
+    }
+    drop(run);
+
+    tokio::time::timeout(Duration::from_secs(1), dropped.notified())
+        .await
+        .expect("in-flight harness future was not dropped");
 }
 
 #[test]

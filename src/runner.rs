@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio::time::{timeout, Duration};
 
 use crate::benchmark::{BenchmarkResult, BenchmarkRunConfig, BenchmarkSuite};
@@ -49,16 +51,15 @@ impl Runner {
         let mut budget_tracker: Option<BudgetTracker> = None;
 
         // Phase 1: Execute tasks concurrently to get responses
-        let (tx, mut rx) = mpsc::channel::<(String, BenchResult<TaskResponse>)>(max_workers);
-        let mut handles = vec![];
+        let mut workers = JoinSet::new();
+        let mut worker_indices = HashMap::new();
 
-        for task in tasks_to_run.iter() {
+        for (task_index, task) in tasks_to_run.iter().enumerate() {
             let permit = semaphore
                 .clone()
                 .acquire_owned()
                 .await
                 .map_err(|e| BenchError::TaskExecution(format!("Semaphore closed: {}", e)))?;
-            let tx = tx.clone();
             let task = task.clone();
             let harness_task = HarnessTask {
                 id: task.id.clone(),
@@ -71,7 +72,7 @@ impl Runner {
             let harness = harness.clone();
             let harness_name = config.harness_name.clone();
 
-            let handle = tokio::spawn(async move {
+            let handle = workers.spawn(async move {
                 let result = Self::execute_with_retry(
                     harness.as_ref(),
                     &harness_task,
@@ -83,28 +84,39 @@ impl Runner {
                 .await;
 
                 drop(permit);
-                let _ = tx.send((task.id.clone(), result)).await;
+                (task_index, result)
             });
-
-            handles.push(handle);
+            worker_indices.insert(handle.id(), task_index);
         }
-
-        drop(tx);
 
         // Phase 2: Collect responses and validate serially (suite.validate is &self)
         let mut results = vec![];
-        while let Some((task_id, response_result)) = rx.recv().await {
-            let result = match response_result {
-                Ok(response) => {
-                    // Find the task to validate against
-                    match tasks_to_run.iter().find(|t| t.id == task_id) {
-                        Some(task) => suite.validate(task, &response).await,
-                        None => Err(BenchError::TaskExecution(format!(
-                            "Task {} not found for validation",
-                            task_id
-                        ))),
-                    }
+        while let Some(joined) = workers.join_next().await {
+            let (task_index, response_result) = match joined {
+                Ok(result) => result,
+                Err(error) => {
+                    let task_index = worker_indices.get(&error.id()).copied().ok_or_else(|| {
+                        BenchError::TaskExecution(
+                            "Worker completed without a task mapping".to_string(),
+                        )
+                    })?;
+                    let message = if error.is_panic() {
+                        "Harness worker panicked"
+                    } else {
+                        "Harness worker was cancelled"
+                    };
+                    (
+                        task_index,
+                        Err(BenchError::TaskExecution(format!("{}: {}", message, error))),
+                    )
                 }
+            };
+            let task = tasks_to_run.get(task_index).ok_or_else(|| {
+                BenchError::TaskExecution(format!("Invalid worker task index {}", task_index))
+            })?;
+            let task_id = task.id.clone();
+            let result = match response_result {
+                Ok(response) => suite.validate(task, &response).await,
                 Err(e) => Ok(BenchmarkResult {
                     task_id: task_id.clone(),
                     harness_name: config.harness_name.clone(),
@@ -176,10 +188,6 @@ impl Runner {
                     results.push(fallback);
                 }
             }
-        }
-
-        for h in handles {
-            let _ = h.await;
         }
 
         let finished_at = chrono::Utc::now();
