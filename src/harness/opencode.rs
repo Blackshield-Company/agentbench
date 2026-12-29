@@ -119,22 +119,7 @@ impl HarnessAdapter for OpenCodeHarness {
                     ))
                 })?;
 
-            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            let combined = format!("{stdout}\n{stderr}");
-
-            let patch = extract_patch_from_opencode_output(&combined);
-
-            TaskResponse {
-                task_id: task.id.clone(),
-                output: combined,
-                patch,
-                tool_calls: vec![],
-                metadata: HashMap::new(),
-                latency_ms: 0,
-                tokens_input: 0,
-                tokens_output: 0,
-            }
+            cli_response(task, output)?
         };
 
         let latency_ms = start.elapsed().as_millis() as u64;
@@ -177,6 +162,33 @@ impl HarnessAdapter for OpenCodeHarness {
     }
 }
 
+fn cli_response(task: &Task, output: std::process::Output) -> BenchResult<TaskResponse> {
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    let combined = format!("{stdout}\n{stderr}");
+
+    if !output.status.success() {
+        return Err(BenchError::Harness(format!(
+            "OpenCode CLI failed with {}: {}",
+            output.status,
+            combined.trim()
+        )));
+    }
+
+    let patch = extract_patch_from_opencode_output(&combined);
+
+    Ok(TaskResponse {
+        task_id: task.id.clone(),
+        output: combined,
+        patch,
+        tool_calls: vec![],
+        metadata: HashMap::new(),
+        latency_ms: 0,
+        tokens_input: 0,
+        tokens_output: 0,
+    })
+}
+
 fn extract_patch_from_opencode_output(text: &str) -> Option<String> {
     if let Some(start) = text.find("```diff") {
         let patch_start = start + 7;
@@ -194,5 +206,48 @@ fn extract_patch_from_opencode_output(text: &str) -> Option<String> {
         Some(patch[..end].to_string())
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    fn unsuccessful_status() -> std::process::ExitStatus {
+        std::process::Command::new("cmd")
+            .args(["/C", "exit 7"])
+            .status()
+            .expect("failed exit status")
+    }
+
+    #[cfg(not(windows))]
+    fn unsuccessful_status() -> std::process::ExitStatus {
+        std::process::Command::new("sh")
+            .args(["-c", "exit 7"])
+            .status()
+            .expect("failed exit status")
+    }
+
+    #[test]
+    fn cli_nonzero_exit_is_an_error() {
+        let task = Task {
+            id: "task-1".to_string(),
+            task_type: "test".to_string(),
+            prompt: String::new(),
+            context: HashMap::new(),
+            files: vec![],
+            expected_output: None,
+        };
+        let output = std::process::Output {
+            status: unsuccessful_status(),
+            stdout: b"partial output".to_vec(),
+            stderr: b"compiler crashed".to_vec(),
+        };
+
+        let error = cli_response(&task, output).expect_err("a failed CLI invocation must fail");
+
+        assert!(error.to_string().contains("compiler crashed"));
+        assert!(error.to_string().contains('7'));
     }
 }
