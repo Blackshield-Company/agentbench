@@ -60,7 +60,7 @@ impl Report {
             };
             md.push_str(&format!(
                 "| {} | {} | {:.2} | {}ms | {} | {} |\n",
-                r.task_id,
+                markdown_table_cell(&r.task_id),
                 status,
                 r.score,
                 r.response.latency_ms,
@@ -158,6 +158,12 @@ tr.ungraded td {{ color: #c9b458; }}
             rows
         )
     }
+}
+
+fn markdown_table_cell(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('|', "\\|")
+        .replace(['\r', '\n'], " ")
 }
 
 fn html_escape(s: &str) -> String {
