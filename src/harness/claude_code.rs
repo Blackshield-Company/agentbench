@@ -101,6 +101,7 @@ impl HarnessAdapter for ClaudeCodeHarness {
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
         let combined = format!("{stdout}\n{stderr}");
+        ensure_cli_success(&output.status, &combined)?;
 
         let latency_ms = start.elapsed().as_millis() as u64;
 
@@ -131,6 +132,17 @@ impl HarnessAdapter for ClaudeCodeHarness {
     }
 }
 
+fn ensure_cli_success(status: &std::process::ExitStatus, output: &str) -> BenchResult<()> {
+    if status.success() {
+        return Ok(());
+    }
+    Err(BenchError::Harness(format!(
+        "Claude Code CLI failed with {}: {}",
+        status,
+        output.trim()
+    )))
+}
+
 fn extract_patch_from_claude_output(text: &str) -> Option<String> {
     // Claude Code often outputs patches in code blocks
     if let Some(start) = text.find("```diff") {
@@ -149,5 +161,35 @@ fn extract_patch_from_claude_output(text: &str) -> Option<String> {
         Some(patch[..end].to_string())
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    fn unsuccessful_status() -> std::process::ExitStatus {
+        std::process::Command::new("cmd")
+            .args(["/C", "exit 9"])
+            .status()
+            .expect("failed exit status")
+    }
+
+    #[cfg(not(windows))]
+    fn unsuccessful_status() -> std::process::ExitStatus {
+        std::process::Command::new("sh")
+            .args(["-c", "exit 9"])
+            .status()
+            .expect("failed exit status")
+    }
+
+    #[test]
+    fn nonzero_cli_exit_is_an_error() {
+        let error = ensure_cli_success(&unsuccessful_status(), "authentication failed")
+            .expect_err("a failed CLI invocation must fail");
+
+        assert!(error.to_string().contains("authentication failed"));
+        assert!(error.to_string().contains('9'));
     }
 }
