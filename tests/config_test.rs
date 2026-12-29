@@ -51,3 +51,92 @@ fn test_load_config_rejects_unknown_fields() {
         .unwrap();
     assert!(error.to_string().contains("unknown field `api-key`"));
 }
+
+fn valid_config() -> BenchmarkConfig {
+    serde_yaml::from_str(
+        r#"
+name: Valid benchmark
+description: Validation fixture
+benchmark_type: swe_bench
+dataset:
+  source: huggingface
+  path: example/dataset
+  split: null
+  subset: null
+  filter: null
+harness:
+  name: mock
+  adapter: mock
+  endpoint: null
+  api_key: null
+  model: null
+  extra: null
+runner:
+  max_workers: 1
+  timeout_secs: 1
+  retries: 0
+  docker_image: null
+  env: null
+scoring:
+  metric: pass_rate
+  thresholds: null
+"#,
+    )
+    .unwrap()
+}
+
+fn assert_config_error(config: &BenchmarkConfig, expected: &str) {
+    match config.validate() {
+        Err(agentbench::error::BenchError::Config(message)) => assert_eq!(message, expected),
+        other => panic!("expected config error {expected:?}, got {other:?}"),
+    }
+}
+
+#[test]
+fn validation_rejects_blank_names_and_unknown_benchmark_types() {
+    let mut config = valid_config();
+    config.name = " \t ".to_string();
+    assert_config_error(&config, "Benchmark 'name' cannot be empty");
+
+    config.name = "Valid".to_string();
+    config.benchmark_type = "SWE_BENCH".to_string();
+    assert_config_error(
+        &config,
+        "Unknown benchmark_type: 'SWE_BENCH'. Must be one of: [\"swe_bench\", \"terminal_bench\", \"livecodebench\"]",
+    );
+}
+
+#[test]
+fn validation_requires_positive_worker_and_timeout_limits() {
+    let mut config = valid_config();
+    config.runner.max_workers = 0;
+    assert_config_error(&config, "runner.max_workers must be at least 1");
+
+    config.runner.max_workers = 1;
+    config.runner.timeout_secs = 0;
+    assert_config_error(&config, "runner.timeout_secs must be greater than 0");
+
+    config.runner.timeout_secs = 1;
+    assert!(config.validate().is_ok());
+}
+
+#[test]
+fn validation_checks_existence_only_for_local_datasets() {
+    let directory = tempfile::tempdir().unwrap();
+    let dataset_path = directory.path().join("missing.json");
+    let mut config = valid_config();
+    assert!(config.validate().is_ok());
+
+    config.dataset.source = "local".to_string();
+    config.dataset.path = dataset_path.to_string_lossy().into_owned();
+    assert_config_error(
+        &config,
+        &format!(
+            "Local dataset path does not exist: {}",
+            dataset_path.display()
+        ),
+    );
+
+    std::fs::write(&dataset_path, "[]").unwrap();
+    assert!(config.validate().is_ok());
+}
