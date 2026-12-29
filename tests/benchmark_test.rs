@@ -123,4 +123,18 @@ mod swe_bench_grading {
         // all ungraded: no rate at all, rather than a made-up one
         assert_eq!(suite.aggregate_score(&[ungraded]), 0.0);
     }
+
+    #[tokio::test]
+    async fn ungraded_passes_do_not_inflate_the_aggregate_score() {
+        let suite = SWEBenchSuite::new();
+        let mut ungraded_pass = suite
+            .validate(&task(), &response(Some("--- a/x\n+++ b/x\n")))
+            .await
+            .unwrap();
+        ungraded_pass.passed = true;
+        ungraded_pass.score = 1.0;
+        let graded_failure = suite.validate(&task(), &response(None)).await.unwrap();
+
+        assert_eq!(suite.aggregate_score(&[ungraded_pass, graded_failure]), 0.0);
+    }
 }

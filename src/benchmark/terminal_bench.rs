@@ -71,11 +71,11 @@ impl TerminalBenchSuite {
                 let combined = format!("{stdout}\n{stderr}").trim().to_string();
 
                 let expected_output = task.metadata.get("expected_output");
-                let passed = if let Some(expected) = expected_output {
-                    combined.contains(expected)
-                } else {
-                    output.status.success()
+                let output_matches = match expected_output {
+                    Some(expected) => stdout.contains(expected),
+                    None => true,
                 };
+                let passed = output.status.success() && output_matches;
 
                 Ok((passed, combined))
             }

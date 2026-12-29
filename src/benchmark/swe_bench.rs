@@ -179,12 +179,17 @@ impl BenchmarkSuite for SWEBenchSuite {
         if results.is_empty() {
             return 0.0;
         }
-        // Ungraded results say nothing about the harness, so they are left out.
-        let graded = results.iter().filter(|r| !r.is_ungraded()).count();
+        let mut graded = 0;
+        let mut passed = 0;
+        for result in results.iter().filter(|r| !r.is_ungraded()) {
+            graded += 1;
+            if result.passed {
+                passed += 1;
+            }
+        }
         if graded == 0 {
             return 0.0;
         }
-        let passed = results.iter().filter(|r| r.passed).count();
         passed as f64 / graded as f64
     }
 }
